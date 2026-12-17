@@ -31,6 +31,7 @@ def make_producer(retries: int = 30) -> KafkaProducer:
                 bootstrap_servers=BOOTSTRAP,
                 key_serializer=lambda k: k.encode(),
                 value_serializer=lambda v: json.dumps(v).encode(),
+                acks="all",
             )
         except NoBrokersAvailable:
             time.sleep(2)
@@ -45,6 +46,7 @@ def make_consumer(group_id: str, topics: list[str]) -> KafkaConsumer:
                 bootstrap_servers=BOOTSTRAP,
                 group_id=group_id,
                 auto_offset_reset="earliest",
+                enable_auto_commit=False,
                 value_deserializer=lambda v: json.loads(v.decode()),
             )
         except NoBrokersAvailable:

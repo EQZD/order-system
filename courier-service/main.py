@@ -19,6 +19,7 @@ cur.execute("""
         state TEXT NOT NULL
     )
 """)
+cur.execute("CREATE TABLE IF NOT EXISTS processed_events (event_id TEXT PRIMARY KEY, processed_at TIMESTAMPTZ NOT NULL DEFAULT now())")
 
 producer = make_producer()
 consumer = make_consumer("courier-service", [KITCHEN_TOPIC])
@@ -26,15 +27,23 @@ consumer = make_consumer("courier-service", [KITCHEN_TOPIC])
 for msg in consumer:
     event = msg.value
     if event["event_type"] != "OrderReady":
+        consumer.commit()
         continue
 
     order_id = event["order_id"]
+    cur.execute("INSERT INTO processed_events (event_id) VALUES (%s) ON CONFLICT DO NOTHING RETURNING event_id", (event["event_id"],))
+    if not cur.fetchone():
+        consumer.commit()
+        continue
     courier = random.choice(COURIERS)
     cur.execute(
         "INSERT INTO deliveries (order_id, courier, state) VALUES (%s, %s, %s) "
-        "ON CONFLICT (order_id) DO NOTHING",
+        "ON CONFLICT (order_id) DO NOTHING RETURNING order_id",
         (order_id, courier, "ASSIGNED"),
     )
+    if not cur.fetchone():
+        consumer.commit()
+        continue
     producer.send(
         DELIVERY_TOPIC, key=order_id,
         value=new_event("CourierAssigned", order_id, {"courier": courier}),
@@ -51,3 +60,4 @@ for msg in consumer:
     )
     producer.flush()
     print(f"[courier] {order_id} delivered", flush=True)
+    consumer.commit()
