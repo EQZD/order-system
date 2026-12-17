@@ -15,6 +15,7 @@ DELIVERY_TOPIC = "delivery.events"
 
 def new_event(event_type: str, order_id: str, data: dict) -> dict:
     return {
+        "schema_version": 1,
         "event_id": str(uuid.uuid4()),
         "event_type": event_type,
         "order_id": order_id,
